@@ -7,12 +7,11 @@ import time
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Request
 from prometheus_client import generate_latest
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from demand_ml.config import get_settings
 from demand_ml.features import FEATURE_COLUMNS
@@ -39,33 +38,6 @@ FEATURE_BOUNDS: dict[str, tuple[float, float]] = {
     "is_weekend": (0.0, 1.0),
 }
 """Feature bounds for input validation; loaded from file at startup if available."""
-
-
-def _validate_feature_count(feature_list: Any, single: bool = True) -> None:
-    """Validate feature count; raise HTTPException if mismatch."""
-    if single:
-        if len(feature_list) != len(FEATURE_COLUMNS):
-            raise HTTPException(
-                status_code=400,
-                detail=f"Expected {len(FEATURE_COLUMNS)} features, got {len(feature_list)}",
-            )
-    else:
-        if any(len(f) != len(FEATURE_COLUMNS) for f in feature_list):
-            raise HTTPException(
-                status_code=400,
-                detail=f"All feature sets must have {len(FEATURE_COLUMNS)} features",
-            )
-
-
-def _validate_feature_values(features: list[float]) -> None:
-    """Validate feature values are within expected bounds."""
-    for col, value in zip(FEATURE_COLUMNS, features, strict=True):
-        min_val, max_val = FEATURE_BOUNDS[col]
-        if not (min_val <= value <= max_val):
-            raise HTTPException(
-                status_code=400,
-                detail=f"Feature '{col}' value {value} outside bounds [{min_val}, {max_val}]",
-            )
 
 
 @asynccontextmanager
@@ -126,13 +98,27 @@ class HealthResponse(BaseModel):
 
 
 class PredictRequest(BaseModel):
-    """Single prediction request."""
+    """Single prediction request with feature bounds validation."""
 
     model_config = ConfigDict(
         json_schema_extra={"example": {"features": [15.5, 60, 10, 9, 3, 8, 1]}}
     )
 
     features: list[float]
+
+    @field_validator("features")
+    @classmethod
+    def validate_features(cls, v: list[float]) -> list[float]:
+        """Validate feature count and bounds."""
+        if len(v) != len(FEATURE_COLUMNS):
+            raise ValueError(f"Expected {len(FEATURE_COLUMNS)} features, got {len(v)}")
+        for col, value in zip(FEATURE_COLUMNS, v, strict=True):
+            min_val, max_val = FEATURE_BOUNDS[col]
+            if not (min_val <= value <= max_val):
+                raise ValueError(
+                    f"Feature '{col}' value {value} outside bounds [{min_val}, {max_val}]"
+                )
+        return v
 
 
 class PredictResponse(BaseModel):
@@ -142,9 +128,29 @@ class PredictResponse(BaseModel):
 
 
 class BatchPredictRequest(BaseModel):
-    """Batch prediction request."""
+    """Batch prediction request with feature bounds validation."""
 
     features_list: list[list[float]]
+
+    @field_validator("features_list")
+    @classmethod
+    def validate_features_list(cls, v: list[list[float]]) -> list[list[float]]:
+        """Validate feature count and bounds for all samples."""
+        if not v:
+            raise ValueError("features_list cannot be empty")
+        max_batch_size = 1000
+        if len(v) > max_batch_size:
+            raise ValueError(f"Batch size {len(v)} exceeds max {max_batch_size}")
+        for features in v:
+            if len(features) != len(FEATURE_COLUMNS):
+                raise ValueError(f"Expected {len(FEATURE_COLUMNS)} features, got {len(features)}")
+            for col, value in zip(FEATURE_COLUMNS, features, strict=True):
+                min_val, max_val = FEATURE_BOUNDS[col]
+                if not (min_val <= value <= max_val):
+                    raise ValueError(
+                        f"Feature '{col}' value {value} outside bounds [{min_val}, {max_val}]"
+                    )
+        return v
 
 
 class BatchPredictResponse(BaseModel):
@@ -154,11 +160,45 @@ class BatchPredictResponse(BaseModel):
 
 
 class DriftCheckRequest(BaseModel):
-    """Feature drift check request."""
+    """Feature drift check request with feature bounds validation."""
 
     reference_features: list[list[float]]
     current_features: list[list[float]]
     psi_threshold: float = 0.1
+
+    @field_validator("reference_features")
+    @classmethod
+    def validate_reference_features(cls, v: list[list[float]]) -> list[list[float]]:
+        """Validate reference features."""
+        if not v:
+            raise ValueError("reference_features cannot be empty")
+        for features in v:
+            if len(features) != len(FEATURE_COLUMNS):
+                raise ValueError(f"Expected {len(FEATURE_COLUMNS)} features, got {len(features)}")
+            for col, value in zip(FEATURE_COLUMNS, features, strict=True):
+                min_val, max_val = FEATURE_BOUNDS[col]
+                if not (min_val <= value <= max_val):
+                    raise ValueError(
+                        f"Feature '{col}' value {value} outside bounds [{min_val}, {max_val}]"
+                    )
+        return v
+
+    @field_validator("current_features")
+    @classmethod
+    def validate_current_features(cls, v: list[list[float]]) -> list[list[float]]:
+        """Validate current features."""
+        if not v:
+            raise ValueError("current_features cannot be empty")
+        for features in v:
+            if len(features) != len(FEATURE_COLUMNS):
+                raise ValueError(f"Expected {len(FEATURE_COLUMNS)} features, got {len(features)}")
+            for col, value in zip(FEATURE_COLUMNS, features, strict=True):
+                min_val, max_val = FEATURE_BOUNDS[col]
+                if not (min_val <= value <= max_val):
+                    raise ValueError(
+                        f"Feature '{col}' value {value} outside bounds [{min_val}, {max_val}]"
+                    )
+        return v
 
 
 class DriftCheckResponse(BaseModel):
@@ -189,13 +229,6 @@ def predict_demand(request: PredictRequest, req: Request) -> PredictResponse:
         logger.error("Prediction requested but model not loaded")
         raise HTTPException(status_code=503, detail="Model not loaded at startup")
     try:
-        _validate_feature_count(request.features, single=True)
-        _validate_feature_values(request.features)
-    except HTTPException:
-        logger.warning("Invalid features: count mismatch or out-of-bounds values")
-        PREDICTION_ERRORS.labels(error_type="bounds_violation").inc()
-        raise
-    try:
         features_df = pd.DataFrame([request.features], columns=FEATURE_COLUMNS)
         pred = predict(model, features_df, use_feature_subset=False)
         result = float(pred.iloc[0])
@@ -218,29 +251,6 @@ def predict_batch(request: BatchPredictRequest, req: Request) -> BatchPredictRes
     if model is None:
         logger.error("Batch prediction requested but model not loaded")
         raise HTTPException(status_code=503, detail="Model not loaded at startup")
-    if not request.features_list:
-        logger.warning("Batch prediction requested with empty features_list")
-        PREDICTION_ERRORS.labels(error_type="empty_batch").inc()
-        raise HTTPException(status_code=400, detail="features_list cannot be empty")
-    max_batch_size = 1000
-    if len(request.features_list) > max_batch_size:
-        logger.warning(
-            f"Batch prediction requested with {len(request.features_list)} samples, "
-            f"exceeds max {max_batch_size}"
-        )
-        PREDICTION_ERRORS.labels(error_type="batch_size_exceeded").inc()
-        raise HTTPException(
-            status_code=400,
-            detail=f"Batch size {len(request.features_list)} exceeds max {max_batch_size}",
-        )
-    try:
-        _validate_feature_count(request.features_list, single=False)
-        for features in request.features_list:
-            _validate_feature_values(features)
-    except HTTPException:
-        logger.warning("Batch prediction: invalid feature count or out-of-bounds values")
-        PREDICTION_ERRORS.labels(error_type="bounds_violation").inc()
-        raise
     try:
         features_df = pd.DataFrame(request.features_list, columns=FEATURE_COLUMNS)
         preds = predict(model, features_df, use_feature_subset=False)
@@ -275,30 +285,6 @@ def feature_importance(req: Request) -> FeatureImportanceResponse:
 @app.post("/drift-check", response_model=DriftCheckResponse)
 def check_drift(request: DriftCheckRequest) -> DriftCheckResponse:
     """Check for feature drift."""
-    if not request.reference_features:
-        logger.warning("Drift check requested with empty reference_features")
-        raise HTTPException(status_code=400, detail="reference_features cannot be empty")
-    if not request.current_features:
-        logger.warning("Drift check requested with empty current_features")
-        raise HTTPException(status_code=400, detail="current_features cannot be empty")
-    try:
-        _validate_feature_count(request.reference_features, single=False)
-        for features in request.reference_features:
-            _validate_feature_values(features)
-    except HTTPException:
-        logger.warning(
-            "Drift check: invalid feature count or out-of-bounds values in reference_features"
-        )
-        raise
-    try:
-        _validate_feature_count(request.current_features, single=False)
-        for features in request.current_features:
-            _validate_feature_values(features)
-    except HTTPException:
-        logger.warning(
-            "Drift check: invalid feature count or out-of-bounds values in current_features"
-        )
-        raise
     try:
         reference_df = pd.DataFrame(request.reference_features, columns=FEATURE_COLUMNS)
         current_df = pd.DataFrame(request.current_features, columns=FEATURE_COLUMNS)

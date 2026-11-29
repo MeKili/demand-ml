@@ -107,7 +107,7 @@ def test_predict_invalid_features() -> None:
     with TestClient(app) as client:
         request_payload = {"features": [15.5, 60.0]}
         response = client.post("/predict", json=request_payload)
-        assert response.status_code == 400
+        assert response.status_code == 422
 
 
 def test_predict_batch_with_model() -> None:
@@ -166,7 +166,7 @@ def test_predict_batch_empty_list() -> None:
     with TestClient(app) as client:
         request_payload = {"features_list": []}
         response = client.post("/predict-batch", json=request_payload)
-        assert response.status_code == 400
+        assert response.status_code == 422
 
 
 def test_predict_batch_invalid_features() -> None:
@@ -195,7 +195,7 @@ def test_predict_batch_invalid_features() -> None:
             ]
         }
         response = client.post("/predict-batch", json=request_payload)
-        assert response.status_code == 400
+        assert response.status_code == 422
 
 
 def test_predict_batch_exceeds_size_limit() -> None:
@@ -220,8 +220,9 @@ def test_predict_batch_exceeds_size_limit() -> None:
         features_list = [[15.5, 60.0, 10.0, 9, 3, 8, 1] for _ in range(1001)]
         request_payload = {"features_list": features_list}
         response = client.post("/predict-batch", json=request_payload)
-        assert response.status_code == 400
-        assert "exceeds max" in response.json()["detail"]
+        assert response.status_code == 422
+        detail = response.json()["detail"]
+        assert any("exceeds max" in error.get("msg", "") for error in detail)
 
 
 def test_drift_check_no_drift() -> None:
@@ -303,7 +304,7 @@ def test_drift_check_empty_reference() -> None:
             "psi_threshold": 0.1,
         }
         response = client.post("/drift-check", json=request_payload)
-        assert response.status_code == 400
+        assert response.status_code == 422
 
 
 def test_drift_check_invalid_feature_count() -> None:
@@ -324,7 +325,7 @@ def test_drift_check_invalid_feature_count() -> None:
             "psi_threshold": 0.1,
         }
         response = client.post("/drift-check", json=request_payload)
-        assert response.status_code == 400
+        assert response.status_code == 422
 
 
 def test_predict_features_out_of_bounds_temp() -> None:
@@ -349,8 +350,9 @@ def test_predict_features_out_of_bounds_temp() -> None:
         # Temperature 100°C is out of bounds (max 50°C)
         request_payload = {"features": [100.0, 60.0, 10.0, 9, 3, 8, 1]}
         response = client.post("/predict", json=request_payload)
-        assert response.status_code == 400
-        assert "temp" in response.json()["detail"]
+        assert response.status_code == 422
+        detail = response.json()["detail"]
+        assert any("temp" in error.get("msg", "") for error in detail)
 
 
 def test_predict_features_out_of_bounds_humidity() -> None:
@@ -375,8 +377,9 @@ def test_predict_features_out_of_bounds_humidity() -> None:
         # Humidity 150% is out of bounds (max 100%)
         request_payload = {"features": [15.5, 150.0, 10.0, 9, 3, 8, 1]}
         response = client.post("/predict", json=request_payload)
-        assert response.status_code == 400
-        assert "humidity" in response.json()["detail"]
+        assert response.status_code == 422
+        detail = response.json()["detail"]
+        assert any("humidity" in error.get("msg", "") for error in detail)
 
 
 def test_predict_batch_features_out_of_bounds() -> None:
@@ -406,8 +409,9 @@ def test_predict_batch_features_out_of_bounds() -> None:
             ]
         }
         response = client.post("/predict-batch", json=request_payload)
-        assert response.status_code == 400
-        assert "hour" in response.json()["detail"]
+        assert response.status_code == 422
+        detail = response.json()["detail"]
+        assert any("hour" in error.get("msg", "") for error in detail)
 
 
 def test_drift_check_features_out_of_bounds() -> None:
@@ -429,8 +433,9 @@ def test_drift_check_features_out_of_bounds() -> None:
             "psi_threshold": 0.1,
         }
         response = client.post("/drift-check", json=request_payload)
-        assert response.status_code == 400
-        assert "month" in response.json()["detail"]
+        assert response.status_code == 422
+        detail = response.json()["detail"]
+        assert any("month" in error.get("msg", "") for error in detail)
 
 
 def test_logging_on_prediction(caplog: Any) -> None:
