@@ -18,10 +18,13 @@ class DriftResult(TypedDict):
 def compute_psi(
     reference: pd.Series, current: pd.Series, n_bins: int = 10, epsilon: float = 1e-10
 ) -> float:
-    """Compute Population Stability Index."""
+    """Compute Population Stability Index between reference and current distributions.
+
+    PSI > 0.1 indicates significant drift. Uses histogram binning with epsilon smoothing.
+    """
 
     def _psi_for_series(ref: pd.Series, cur: pd.Series) -> float:
-        """Compute PSI via histogram."""
+        """Compute PSI via histogram binning and KL divergence."""
         min_val = min(ref.min(), cur.min())
         max_val = max(ref.max(), cur.max())
         bins = np.linspace(min_val, max_val, n_bins + 1)
@@ -44,7 +47,10 @@ def detect_feature_drift(
     columns: list[str] | None = None,
     psi_threshold: float = 0.1,
 ) -> DriftResult:
-    """Detect feature drift via PSI."""
+    """Detect feature drift by computing PSI for each numeric column.
+
+    If columns=None, uses all numeric columns. Returns has_drift and psi scores.
+    """
     if columns is None:
         columns = reference_df.select_dtypes(include=[np.number]).columns.tolist()
 

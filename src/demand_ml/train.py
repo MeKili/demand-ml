@@ -15,7 +15,10 @@ logger = logging.getLogger(__name__)
 
 
 def main() -> None:
-    """Train baseline model and log to MLflow."""
+    """Train baseline model on UCI data, save to models/, and log to MLflow.
+
+    Also computes and saves feature bounds for serving layer validation.
+    """
     settings = get_settings()
     df = load_uci_bike_sharing(settings.data_dir)
     model, metrics = train_model(

@@ -42,7 +42,10 @@ FEATURE_BOUNDS: dict[str, tuple[float, float]] = {
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    """Load model and feature bounds on startup; log shutdown."""
+    """FastAPI lifespan: load model and feature bounds on startup, cleanup on shutdown.
+
+    Sets app.state.model and updates Prometheus ACTIVE_MODELS gauge.
+    """
     settings = get_settings()
     model_path = Path(settings.model_dir) / settings.model_filename
     if model_path.exists():
@@ -76,7 +79,7 @@ app = FastAPI(title="demand-ml", version="0.1.0", lifespan=lifespan)
 
 @app.middleware("http")
 async def track_metrics(request: Request, call_next):  # type: ignore
-    """Track request metrics: count and latency."""
+    """Track HTTP request count and latency by endpoint using Prometheus metrics."""
     path = request.url.path
     if path.startswith("/metrics") or path.startswith("/docs") or path.startswith("/openapi"):
         return await call_next(request)
@@ -109,7 +112,7 @@ class PredictRequest(BaseModel):
     @field_validator("features")
     @classmethod
     def validate_features(cls, v: list[float]) -> list[float]:
-        """Validate feature count and bounds."""
+        """Validate feature count matches FEATURE_COLUMNS and each value is within bounds."""
         if len(v) != len(FEATURE_COLUMNS):
             raise ValueError(f"Expected {len(FEATURE_COLUMNS)} features, got {len(v)}")
         for col, value in zip(FEATURE_COLUMNS, v, strict=True):
@@ -135,7 +138,10 @@ class BatchPredictRequest(BaseModel):
     @field_validator("features_list")
     @classmethod
     def validate_features_list(cls, v: list[list[float]]) -> list[list[float]]:
-        """Validate feature count and bounds for all samples."""
+        """Validate all samples have correct feature count and values within bounds.
+
+        Rejects empty list and batches > 1000 samples.
+        """
         if not v:
             raise ValueError("features_list cannot be empty")
         max_batch_size = 1000
@@ -169,7 +175,7 @@ class DriftCheckRequest(BaseModel):
     @field_validator("reference_features")
     @classmethod
     def validate_reference_features(cls, v: list[list[float]]) -> list[list[float]]:
-        """Validate reference features."""
+        """Validate reference features have correct count and values within bounds."""
         if not v:
             raise ValueError("reference_features cannot be empty")
         for features in v:
@@ -186,7 +192,7 @@ class DriftCheckRequest(BaseModel):
     @field_validator("current_features")
     @classmethod
     def validate_current_features(cls, v: list[list[float]]) -> list[list[float]]:
-        """Validate current features."""
+        """Validate current features have correct count and values within bounds."""
         if not v:
             raise ValueError("current_features cannot be empty")
         for features in v:
@@ -216,14 +222,14 @@ class FeatureImportanceResponse(BaseModel):
 
 @app.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
-    """Service health check."""
+    """Health check endpoint; always returns ok if service is running."""
     logger.debug("Health check requested")
     return HealthResponse(status="ok", message="demand-ml service is running")
 
 
 @app.post("/predict", response_model=PredictResponse)
 def predict_demand(request: PredictRequest, req: Request) -> PredictResponse:
-    """Forecast demand."""
+    """Generate single demand forecast from validated features; returns 503 if model not loaded."""
     model = getattr(req.app.state, "model", None)
     if model is None:
         logger.error("Prediction requested but model not loaded")
@@ -246,7 +252,7 @@ def predict_demand(request: PredictRequest, req: Request) -> PredictResponse:
 
 @app.post("/predict-batch", response_model=BatchPredictResponse)
 def predict_batch(request: BatchPredictRequest, req: Request) -> BatchPredictResponse:
-    """Forecast batch demand."""
+    """Generate batch forecasts for up to 1000 samples; validates all features."""
     model = getattr(req.app.state, "model", None)
     if model is None:
         logger.error("Batch prediction requested but model not loaded")
@@ -268,7 +274,7 @@ def predict_batch(request: BatchPredictRequest, req: Request) -> BatchPredictRes
 
 @app.get("/feature-importance", response_model=FeatureImportanceResponse)
 def feature_importance(req: Request) -> FeatureImportanceResponse:
-    """Get feature importance scores from trained model."""
+    """Retrieve feature importance scores from loaded model; returns 503 if model not loaded."""
     model = getattr(req.app.state, "model", None)
     if model is None:
         logger.error("Feature importance requested but model not loaded")
@@ -284,7 +290,10 @@ def feature_importance(req: Request) -> FeatureImportanceResponse:
 
 @app.post("/drift-check", response_model=DriftCheckResponse)
 def check_drift(request: DriftCheckRequest) -> DriftCheckResponse:
-    """Check for feature drift."""
+    """Detect feature drift between reference and current samples using PSI.
+
+    Returns has_drift boolean and PSI score per feature.
+    """
     try:
         reference_df = pd.DataFrame(request.reference_features, columns=FEATURE_COLUMNS)
         current_df = pd.DataFrame(request.current_features, columns=FEATURE_COLUMNS)
@@ -307,5 +316,5 @@ def check_drift(request: DriftCheckRequest) -> DriftCheckResponse:
 
 @app.get("/metrics")
 def metrics() -> str:
-    """Expose Prometheus metrics."""
+    """Expose Prometheus metrics in text format."""
     return generate_latest().decode("utf-8")

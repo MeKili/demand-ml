@@ -16,7 +16,10 @@ from demand_ml.features import FEATURE_COLUMNS, TARGET_COLUMN, add_calendar_feat
 def _compute_cv_metrics(
     model: Any, features: pd.DataFrame, target: pd.Series, cv: int = 5
 ) -> dict[str, float]:
-    """Compute CV MAE and RMSE."""
+    """Compute cross-validated MAE and RMSE metrics.
+
+    Returns dict with keys: mae_cv_mean, mae_cv_std, rmse_cv_mean, rmse_cv_std.
+    """
     cv_results = cross_validate(
         model,
         features,
@@ -41,7 +44,10 @@ def _compute_cv_metrics(
 def train_model(
     df: pd.DataFrame, *, test_size: float = 0.2, random_state: int = 42, cv: int = 5
 ) -> tuple[Any, dict[str, float]]:
-    """Train model; return estimator and metrics."""
+    """Train HistGradientBoostingRegressor on demand data.
+
+    Returns fitted model and metrics dict (holdout + cross-validated MAE/RMSE).
+    """
     featured = add_calendar_features(df)
     features = featured[FEATURE_COLUMNS]
     target = featured[TARGET_COLUMN]
@@ -68,7 +74,10 @@ def train_model(
 
 
 def compute_feature_importance(model: Any, feature_names: list[str]) -> dict[str, float]:
-    """Extract feature importance from model."""
+    """Extract feature importance scores from tree-based model.
+
+    Returns empty dict if model lacks feature_importances_ attribute.
+    """
     if hasattr(model, "feature_importances_"):
         importances = model.feature_importances_
         return dict(zip(feature_names, map(float, importances), strict=True))
@@ -82,7 +91,10 @@ def tune_hyperparameters(
     random_state: int = 42,
     cv: int = 3,
 ) -> tuple[Any, dict[str, float], dict[str, Any]]:
-    """Tune model; return estimator, metrics, and params."""
+    """Tune HistGradientBoosting via GridSearchCV on learning_rate, max_depth, l2_regularization.
+
+    Returns best model, metrics dict, and best_params from grid search.
+    """
     featured = add_calendar_features(df)
     features = featured[FEATURE_COLUMNS]
     target = featured[TARGET_COLUMN]

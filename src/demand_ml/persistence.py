@@ -13,19 +13,19 @@ from demand_ml.features import FEATURE_COLUMNS
 
 
 def save_model(model: Any, filepath: str | Path) -> None:
-    """Save model to disk."""
+    """Serialize model to disk using joblib; creates parent directories."""
     path = Path(filepath)
     path.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(model, path)
 
 
 def load_model(filepath: str | Path) -> Any:
-    """Load model from disk."""
+    """Deserialize sklearn model from joblib file."""
     return joblib.load(filepath)
 
 
 def save_feature_bounds(bounds: dict[str, tuple[float, float]], filepath: str | Path) -> None:
-    """Save feature bounds to JSON file."""
+    """Serialize feature (min, max) bounds to JSON; creates parent directories."""
     path = Path(filepath)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w") as f:
@@ -33,7 +33,7 @@ def save_feature_bounds(bounds: dict[str, tuple[float, float]], filepath: str | 
 
 
 def load_feature_bounds(filepath: str | Path) -> dict[str, tuple[float, float]]:
-    """Load feature bounds from JSON file."""
+    """Deserialize feature (min, max) bounds from JSON file."""
     path = Path(filepath)
     with open(path) as f:
         raw = json.load(f)
@@ -43,7 +43,10 @@ def load_feature_bounds(filepath: str | Path) -> dict[str, tuple[float, float]]:
 def predict(
     model: Any | str | Path, features: pd.DataFrame, *, use_feature_subset: bool = True
 ) -> pd.Series:
-    """Generate demand predictions."""
+    """Generate demand predictions from model and features DataFrame.
+
+    If model is str/Path, loads it first. If use_feature_subset=True, keeps only FEATURE_COLUMNS.
+    """
     if isinstance(model, (str, Path)):
         model = load_model(model)
 

@@ -17,7 +17,10 @@ def _download_with_retries(
     max_retries: int = 3,
     base_delay: float = 1.0,
 ) -> str:
-    """Download URL content with exponential backoff retries on network errors."""
+    """Download URL content with exponential backoff retries on network errors.
+
+    Raises after max_retries attempts; uses timeout=30s.
+    """
     delay = base_delay
     for attempt in range(max_retries):
         try:
@@ -33,7 +36,10 @@ def _download_with_retries(
 
 
 def make_synthetic_demand(n_rows: int = 500, seed: int = 42) -> pd.DataFrame:
-    """Generate synthetic demand data for testing."""
+    """Generate deterministic synthetic bike-share data for testing.
+
+    Returns DataFrame with timestamp, temp, humidity, windspeed, count columns.
+    """
     rng = np.random.default_rng(seed)
     timestamps = pd.date_range("2026-01-01", periods=n_rows, freq="h")
     temp = rng.normal(15.0, 8.0, n_rows)
@@ -57,7 +63,10 @@ def make_synthetic_demand(n_rows: int = 500, seed: int = 42) -> pd.DataFrame:
 
 
 def load_uci_bike_sharing(data_dir: str = "data") -> pd.DataFrame:
-    """Load UCI dataset from cache or download with retry; return normalized features."""
+    """Load UCI Bike Sharing dataset from cache or download with exponential backoff.
+
+    Caches to data_dir/bike_sharing.csv; normalizes temp and windspeed to real values.
+    """
     cache_path = Path(data_dir) / "bike_sharing.csv"
     cache_path.parent.mkdir(parents=True, exist_ok=True)
 

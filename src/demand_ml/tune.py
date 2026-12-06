@@ -15,7 +15,10 @@ logger = logging.getLogger(__name__)
 
 
 def main() -> None:
-    """Tune model and log to MLflow."""
+    """Tune model hyperparameters via GridSearchCV, save to models/, and log to MLflow.
+
+    Logs best params and feature importance to MLflow.
+    """
     settings = get_settings()
     df = load_uci_bike_sharing(settings.data_dir)
     model, metrics, best_params = tune_hyperparameters(

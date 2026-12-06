@@ -12,7 +12,7 @@ TARGET_COLUMN = "count"
 
 
 def add_calendar_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Extract temporal features from timestamp."""
+    """Add temporal features (hour, dayofweek, month, is_weekend) from timestamp column."""
     out = df.copy()
     ts = pd.to_datetime(out["timestamp"])
     out["hour"] = ts.dt.hour
@@ -23,7 +23,10 @@ def add_calendar_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def compute_feature_bounds(features: pd.DataFrame) -> dict[str, tuple[float, float]]:
-    """Compute min/max bounds for each feature."""
+    """Compute (min, max) bounds for each feature in FEATURE_COLUMNS.
+
+    Used for input validation in serving layer.
+    """
     bounds = {}
     for col in FEATURE_COLUMNS:
         if col in features.columns:

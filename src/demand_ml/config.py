@@ -26,5 +26,5 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    """Get cached settings."""
+    """Get cached Settings instance; loads from .env or environment variables."""
     return Settings()

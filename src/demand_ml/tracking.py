@@ -18,7 +18,10 @@ def log_training_run(
     params: dict[str, Any] | None = None,
     feature_importance: dict[str, float] | None = None,
 ) -> str:
-    """Log training metadata to MLflow; return run ID."""
+    """Log model, metrics, params, and feature importance to MLflow.
+
+    Sets experiment, logs sklearn model artifact, and returns MLflow run ID.
+    """
     if artifact_uri:
         mlflow.set_tracking_uri(f"file:{artifact_uri}")
 
