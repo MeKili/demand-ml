@@ -40,6 +40,25 @@ FEATURE_BOUNDS: dict[str, tuple[float, float]] = {
 """Feature bounds for input validation; loaded from file at startup if available."""
 
 
+def _validate_features_batch(
+    features_list: list[list[float]], allow_empty: bool = False, max_batch_size: int | None = None
+) -> None:
+    """Validate a batch of feature samples; raises ValueError on validation failure."""
+    if not features_list and not allow_empty:
+        raise ValueError("features_list cannot be empty")
+    if max_batch_size and len(features_list) > max_batch_size:
+        raise ValueError(f"Batch size {len(features_list)} exceeds max {max_batch_size}")
+    for features in features_list:
+        if len(features) != len(FEATURE_COLUMNS):
+            raise ValueError(f"Expected {len(FEATURE_COLUMNS)} features, got {len(features)}")
+        for col, value in zip(FEATURE_COLUMNS, features, strict=True):
+            min_val, max_val = FEATURE_BOUNDS[col]
+            if not (min_val <= value <= max_val):
+                raise ValueError(
+                    f"Feature '{col}' value {value} outside bounds [{min_val}, {max_val}]"
+                )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """FastAPI lifespan: load model and feature bounds on startup, cleanup on shutdown.
@@ -113,14 +132,7 @@ class PredictRequest(BaseModel):
     @classmethod
     def validate_features(cls, v: list[float]) -> list[float]:
         """Validate feature count matches FEATURE_COLUMNS and each value is within bounds."""
-        if len(v) != len(FEATURE_COLUMNS):
-            raise ValueError(f"Expected {len(FEATURE_COLUMNS)} features, got {len(v)}")
-        for col, value in zip(FEATURE_COLUMNS, v, strict=True):
-            min_val, max_val = FEATURE_BOUNDS[col]
-            if not (min_val <= value <= max_val):
-                raise ValueError(
-                    f"Feature '{col}' value {value} outside bounds [{min_val}, {max_val}]"
-                )
+        _validate_features_batch([v])
         return v
 
 
@@ -142,20 +154,7 @@ class BatchPredictRequest(BaseModel):
 
         Rejects empty list and batches > 1000 samples.
         """
-        if not v:
-            raise ValueError("features_list cannot be empty")
-        max_batch_size = 1000
-        if len(v) > max_batch_size:
-            raise ValueError(f"Batch size {len(v)} exceeds max {max_batch_size}")
-        for features in v:
-            if len(features) != len(FEATURE_COLUMNS):
-                raise ValueError(f"Expected {len(FEATURE_COLUMNS)} features, got {len(features)}")
-            for col, value in zip(FEATURE_COLUMNS, features, strict=True):
-                min_val, max_val = FEATURE_BOUNDS[col]
-                if not (min_val <= value <= max_val):
-                    raise ValueError(
-                        f"Feature '{col}' value {value} outside bounds [{min_val}, {max_val}]"
-                    )
+        _validate_features_batch(v, max_batch_size=1000)
         return v
 
 
@@ -176,34 +175,14 @@ class DriftCheckRequest(BaseModel):
     @classmethod
     def validate_reference_features(cls, v: list[list[float]]) -> list[list[float]]:
         """Validate reference features have correct count and values within bounds."""
-        if not v:
-            raise ValueError("reference_features cannot be empty")
-        for features in v:
-            if len(features) != len(FEATURE_COLUMNS):
-                raise ValueError(f"Expected {len(FEATURE_COLUMNS)} features, got {len(features)}")
-            for col, value in zip(FEATURE_COLUMNS, features, strict=True):
-                min_val, max_val = FEATURE_BOUNDS[col]
-                if not (min_val <= value <= max_val):
-                    raise ValueError(
-                        f"Feature '{col}' value {value} outside bounds [{min_val}, {max_val}]"
-                    )
+        _validate_features_batch(v)
         return v
 
     @field_validator("current_features")
     @classmethod
     def validate_current_features(cls, v: list[list[float]]) -> list[list[float]]:
         """Validate current features have correct count and values within bounds."""
-        if not v:
-            raise ValueError("current_features cannot be empty")
-        for features in v:
-            if len(features) != len(FEATURE_COLUMNS):
-                raise ValueError(f"Expected {len(FEATURE_COLUMNS)} features, got {len(features)}")
-            for col, value in zip(FEATURE_COLUMNS, features, strict=True):
-                min_val, max_val = FEATURE_BOUNDS[col]
-                if not (min_val <= value <= max_val):
-                    raise ValueError(
-                        f"Feature '{col}' value {value} outside bounds [{min_val}, {max_val}]"
-                    )
+        _validate_features_batch(v)
         return v
 
 
