@@ -32,13 +32,9 @@ spec:
         - containerPort: 8000
           name: http
           protocol: TCP
-        env:
-        - name: MLFLOW_TRACKING_URI
-          value: "file:./mlruns"
-        - name: DATA_DIR
-          value: "/data"
-        - name: MODEL_DIR
-          value: "/models"
+        envFrom:
+        - configMapRef:
+            name: demand-ml-config
         livenessProbe:
           httpGet:
             path: /health

@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: demand-ml-config
+  labels:
+    app: demand-ml
+data:
+  DATA_DIR: "/data"
+  MODEL_DIR: "/models"
+  MODEL_FILENAME: "baseline.joblib"
+  MLFLOW_TRACKING_URI: "file:./mlruns"
+  TEST_SIZE: "0.2"
+  RANDOM_STATE: "42"
