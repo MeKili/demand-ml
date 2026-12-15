@@ -154,14 +154,55 @@ All code is mypy --strict, no untyped sklearn/pandas/mlflow imports.
 
 ## API Endpoints
 
+### Interactive API Documentation
+
+FastAPI provides automatic interactive API documentation:
+
+- **Swagger UI**: http://localhost:8000/docs
+- **ReDoc**: http://localhost:8000/redoc
+- **OpenAPI schema**: http://localhost:8000/openapi.json
+
+### Endpoint Reference
+
 | Method | Path           | Purpose                              |
 |--------|----------------|--------------------------------------|
 | GET    | `/health`      | Service health (always 200 if running) |
 | POST   | `/predict`     | Single prediction                    |
 | POST   | `/predict-batch` | Batch predictions (max 1000 per req) |
 | POST   | `/drift-check` | Drift detection (PSI-based)          |
+| GET    | `/feature-importance` | Feature importance from loaded model |
+| GET    | `/metrics`     | Prometheus metrics (request count, latency, model status) |
 
 All endpoints log request/response and include error details.
+
+### Feature Importance
+
+Retrieve feature importance scores from the trained model:
+
+```bash
+curl -X GET http://localhost:8000/feature-importance
+# Response: {"importance_by_feature": {"temp": 0.25, "humidity": 0.15, ...}}
+```
+
+### Prometheus Metrics
+
+Expose Prometheus-compatible metrics for monitoring:
+
+```bash
+curl http://localhost:8000/metrics
+# Response: 
+# # HELP request_count_total Total HTTP requests
+# # TYPE request_count_total counter
+# request_count_total{endpoint="predict"} 42.0
+# ...
+```
+
+Tracked metrics:
+- `request_count_total`: HTTP request count by endpoint
+- `request_latency_seconds`: Request latency histogram by endpoint
+- `active_models`: Number of active model instances (0 or 1)
+- `prediction_errors_total`: Error count by error type
+- `model_drift_alerts_total`: Drift detection alert count by severity
 
 ## Monitoring
 
