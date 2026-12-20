@@ -13,6 +13,7 @@ from demand_ml.data import make_synthetic_demand
 from demand_ml.features import FEATURE_COLUMNS, add_calendar_features
 from demand_ml.serving import (
     check_drift,
+    explain_prediction,
     feature_importance,
     health,
     metrics,
@@ -532,3 +533,76 @@ def test_metrics_endpoint() -> None:
         assert "demand_ml_request_duration_seconds" in content
         assert "demand_ml_prediction_errors_total" in content
         assert "demand_ml_active_models" in content
+
+
+def test_explain_with_model() -> None:
+    """Test /explain endpoint returns SHAP contributions."""
+    df = make_synthetic_demand(n_rows=100, seed=42)
+    featured = add_calendar_features(df)
+    features = featured[FEATURE_COLUMNS]
+    target = featured["count"]
+
+    model = HistGradientBoostingRegressor(random_state=42)
+    model.fit(features, target)
+
+    @asynccontextmanager
+    async def test_lifespan(app: FastAPI) -> Any:  # type: ignore
+        app.state.model = model
+        yield
+
+    app = FastAPI(lifespan=test_lifespan)
+    app.post("/explain")(explain_prediction)
+
+    with TestClient(app) as client:
+        request_payload = {"features": [15.5, 60.0, 10.0, 9, 3, 8, 1]}
+        response = client.post("/explain", json=request_payload)
+
+        assert response.status_code == 200
+        data = response.json()
+        assert "shap_contributions" in data
+        assert isinstance(data["shap_contributions"], dict)
+        assert len(data["shap_contributions"]) == len(FEATURE_COLUMNS)
+        for feature, value in data["shap_contributions"].items():
+            assert feature in FEATURE_COLUMNS
+            assert isinstance(value, float)
+
+
+def test_explain_missing_model() -> None:
+    """Test /explain endpoint with missing model."""
+
+    @asynccontextmanager
+    async def test_lifespan(app: FastAPI) -> Any:  # type: ignore
+        app.state.model = None
+        yield
+
+    app = FastAPI(lifespan=test_lifespan)
+    app.post("/explain")(explain_prediction)
+
+    with TestClient(app) as client:
+        request_payload = {"features": [15.5, 60.0, 10.0, 9, 3, 8, 1]}
+        response = client.post("/explain", json=request_payload)
+        assert response.status_code == 503
+
+
+def test_explain_invalid_features() -> None:
+    """Test /explain endpoint with wrong number of features."""
+    df = make_synthetic_demand(n_rows=100, seed=42)
+    featured = add_calendar_features(df)
+    features = featured[FEATURE_COLUMNS]
+    target = featured["count"]
+
+    model = HistGradientBoostingRegressor(random_state=42)
+    model.fit(features, target)
+
+    @asynccontextmanager
+    async def test_lifespan(app: FastAPI) -> Any:  # type: ignore
+        app.state.model = model
+        yield
+
+    app = FastAPI(lifespan=test_lifespan)
+    app.post("/explain")(explain_prediction)
+
+    with TestClient(app) as client:
+        request_payload = {"features": [15.5, 60.0]}
+        response = client.post("/explain", json=request_payload)
+        assert response.status_code == 422

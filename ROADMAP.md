@@ -26,7 +26,8 @@ This document tracks the development progress of `demand-ml` toward production-r
 - [x] **Feature drift detection**: PSI (Population Stability Index) monitoring with configurable thresholds
 - [x] **Structured logging**: All endpoints and training log request/response with timing
 - [x] **Type safety**: mypy --strict on all source code (no untyped imports)
-- [x] **Comprehensive tests**: 45 tests covering data, features, model, persistence, serving, tracking, monitoring, and tuning
+- [x] **Comprehensive tests**: 74 tests covering data, features, model, persistence, serving, tracking, monitoring, and tuning
+- [x] **Explainability**: SHAP-based explanations for individual predictions via POST `/explain` endpoint
 
 ### Deployment & Documentation
 - [x] **Dockerfile**: Production-grade image with health checks
@@ -57,9 +58,7 @@ This document tracks the development progress of `demand-ml` toward production-r
 
 ### API & Data Handling
 - [ ] **Batch async processing**: Async /predict-batch endpoint with async task queue
-- [ ] **Feature importance endpoint**: GET `/feature-importance` returning per-model SHAP values
 - [ ] **Data validation schemas**: Full validation of incoming features (type, range, distribution)
-- [ ] **Explainability**: LIME or SHAP explanations for individual predictions
 
 ### Testing & Documentation
 - [ ] **Integration tests**: End-to-end train → serve → predict workflows
@@ -134,5 +133,5 @@ tests/
 
 ---
 
-**Last updated**: 2026-11-15  
-**Status**: MVP complete; production enhancements pending
+**Last updated**: 2026-12-20  
+**Status**: MVP complete; production enhancements in progress

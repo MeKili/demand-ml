@@ -22,7 +22,7 @@ from demand_ml.metrics import (
     REQUEST_COUNT,
     REQUEST_LATENCY,
 )
-from demand_ml.model import compute_feature_importance
+from demand_ml.model import compute_feature_importance, compute_shap_values
 from demand_ml.monitoring import detect_feature_drift
 from demand_ml.persistence import load_feature_bounds, load_model, predict
 
@@ -199,6 +199,26 @@ class FeatureImportanceResponse(BaseModel):
     importance_by_feature: dict[str, float]
 
 
+class ExplainRequest(BaseModel):
+    """SHAP explanation request for single sample."""
+
+    features: list[float]
+
+    @field_validator("features")
+    @classmethod
+    def validate_features(cls, v: list[float]) -> list[float]:
+        """Validate feature count matches FEATURE_COLUMNS and each value is within bounds."""
+        _validate_features_batch([v])
+        return v
+
+
+class ExplainResponse(BaseModel):
+    """SHAP contribution scores for each feature."""
+
+    shap_contributions: dict[str, float]
+    base_value: float | None = None
+
+
 @app.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     """Health check endpoint; always returns ok if service is running."""
@@ -265,6 +285,30 @@ def feature_importance(req: Request) -> FeatureImportanceResponse:
     except Exception as e:
         logger.error(f"Feature importance retrieval failed: {e}")
         raise HTTPException(status_code=400, detail=f"Feature importance failed: {e}") from e
+
+
+@app.post("/explain", response_model=ExplainResponse)
+def explain_prediction(request: ExplainRequest, req: Request) -> ExplainResponse:
+    """Generate SHAP-based explanation for single prediction.
+
+    Returns feature contributions that explain deviation from base value.
+    Returns 503 if model not loaded.
+    """
+    model = getattr(req.app.state, "model", None)
+    if model is None:
+        logger.error("Explanation requested but model not loaded")
+        raise HTTPException(status_code=503, detail="Model not loaded at startup")
+    try:
+        features_df = pd.DataFrame([request.features], columns=FEATURE_COLUMNS)
+        shap_dict = compute_shap_values(model, features_df, FEATURE_COLUMNS)
+        if not shap_dict:
+            raise ValueError("Failed to compute SHAP values for model")
+        contributions = shap_dict.get("0", {})
+        logger.info(f"SHAP explanation generated: {len(contributions)} features")
+        return ExplainResponse(shap_contributions=contributions)
+    except Exception as e:
+        logger.error(f"Explanation generation failed: {e}")
+        raise HTTPException(status_code=400, detail=f"Explanation failed: {e}") from e
 
 
 @app.post("/drift-check", response_model=DriftCheckResponse)

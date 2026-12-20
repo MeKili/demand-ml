@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import shap
 from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error
 from sklearn.model_selection import GridSearchCV, cross_validate, train_test_split
@@ -82,6 +83,25 @@ def compute_feature_importance(model: Any, feature_names: list[str]) -> dict[str
         importances = model.feature_importances_
         return dict(zip(feature_names, map(float, importances), strict=True))
     return {}
+
+
+def compute_shap_values(
+    model: Any, features: pd.DataFrame, feature_names: list[str]
+) -> dict[str, dict[str, float]]:
+    """Compute SHAP values for each sample in features.
+
+    Returns dict mapping sample index to feature contributions from base value.
+    Uses TreeExplainer for tree-based models; returns empty dict if unsupported.
+    """
+    try:
+        explainer = shap.TreeExplainer(model)
+        shap_values = explainer.shap_values(features)
+        result = {}
+        for i, shap_vec in enumerate(shap_values):
+            result[str(i)] = dict(zip(feature_names, map(float, shap_vec), strict=True))
+        return result
+    except (AttributeError, ValueError):
+        return {}
 
 
 def tune_hyperparameters(
