@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "demand-ml.fullname" . }}-config
+  labels:
+    {{- include "demand-ml.labels" . | nindent 4 }}
+data:
+  DATA_DIR: {{ .Values.config.dataDir | quote }}
+  MODEL_DIR: {{ .Values.config.modelDir | quote }}
+  MODEL_FILENAME: {{ .Values.config.modelFilename | quote }}
+  MLFLOW_TRACKING_URI: {{ .Values.config.mlflowTrackingUri | quote }}
+  TEST_SIZE: {{ .Values.config.testSize | quote }}
+  RANDOM_STATE: {{ .Values.config.randomState | quote }}

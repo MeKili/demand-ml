@@ -1,0 +1,17 @@
+apiVersion: v2
+name: demand-ml
+description: Helm chart for demand-ml, a production ML service for urban bike-share demand forecasting
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/MeKili/demand-ml
+sources:
+  - https://github.com/MeKili/demand-ml
+maintainers:
+  - name: demand-ml
+keywords:
+  - ml
+  - forecasting
+  - bike-share
+  - fastapi
+  - mlflow
