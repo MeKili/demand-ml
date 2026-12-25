@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 
 from demand_ml.config import get_settings
 from demand_ml.data import load_uci_bike_sharing
 from demand_ml.features import FEATURE_COLUMNS, add_calendar_features, compute_feature_bounds
 from demand_ml.model import compute_feature_importance, train_model
-from demand_ml.persistence import save_feature_bounds, save_model
+from demand_ml.persistence import save_feature_bounds, save_model, save_model_metadata
 from demand_ml.tracking import log_training_run
 
 logger = logging.getLogger(__name__)
@@ -41,6 +42,25 @@ def main() -> None:
     logger.info(f"Feature bounds saved to {bounds_path}")
 
     feature_importance = compute_feature_importance(model, FEATURE_COLUMNS)
+    metadata = {
+        "trained_at": datetime.utcnow().isoformat(),
+        "training_samples": len(df),
+        "features": FEATURE_COLUMNS,
+        "model_type": model.__class__.__name__,
+        "metrics": {
+            "mae_holdout": float(metrics["mae_holdout"]),
+            "rmse_holdout": float(metrics["rmse_holdout"]),
+            "mae_cv_mean": float(metrics["mae_cv_mean"]),
+            "mae_cv_std": float(metrics["mae_cv_std"]),
+            "rmse_cv_mean": float(metrics["rmse_cv_mean"]),
+            "rmse_cv_std": float(metrics["rmse_cv_std"]),
+        },
+        "feature_importance": feature_importance,
+    }
+    metadata_path = f"{settings.model_dir}/model_metadata.json"
+    save_model_metadata(metadata, metadata_path)
+    logger.info(f"Model metadata saved to {metadata_path}")
+
     run_id = log_training_run(
         model,
         metrics,

@@ -24,7 +24,7 @@ from demand_ml.metrics import (
 )
 from demand_ml.model import compute_feature_importance, compute_shap_values
 from demand_ml.monitoring import detect_feature_drift
-from demand_ml.persistence import load_feature_bounds, load_model, predict
+from demand_ml.persistence import load_feature_bounds, load_model, load_model_metadata, predict
 
 logger = logging.getLogger(__name__)
 
@@ -61,9 +61,9 @@ def _validate_features_batch(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    """FastAPI lifespan: load model and feature bounds on startup, cleanup on shutdown.
+    """FastAPI lifespan: load model, bounds, and metadata on startup, cleanup on shutdown.
 
-    Sets app.state.model and updates Prometheus ACTIVE_MODELS gauge.
+    Sets app.state.model, app.state.model_metadata and updates Prometheus ACTIVE_MODELS gauge.
     """
     settings = get_settings()
     model_path = Path(settings.model_dir) / settings.model_filename
@@ -87,6 +87,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.info("Using default feature bounds")
     else:
         logger.debug(f"Feature bounds file not found at {bounds_path}; using defaults")
+
+    metadata_path = Path(settings.model_dir) / "model_metadata.json"
+    if metadata_path.exists():
+        try:
+            app.state.model_metadata = load_model_metadata(metadata_path)
+            logger.info(f"Model metadata loaded from {metadata_path}")
+        except Exception as e:
+            logger.warning(f"Failed to load model metadata from {metadata_path}: {e}")
+            app.state.model_metadata = {}
+    else:
+        logger.debug(f"Model metadata file not found at {metadata_path}")
+        app.state.model_metadata = {}
 
     yield
     logger.info("Shutting down demand-ml service")
@@ -219,6 +231,17 @@ class ExplainResponse(BaseModel):
     base_value: float | None = None
 
 
+class ModelInfoResponse(BaseModel):
+    """Model metadata and performance information."""
+
+    trained_at: str | None = None
+    training_samples: int | None = None
+    features: list[str] | None = None
+    model_type: str | None = None
+    metrics: dict[str, float] | None = None
+    feature_importance: dict[str, float] | None = None
+
+
 @app.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     """Health check endpoint; always returns ok if service is running."""
@@ -335,6 +358,23 @@ def check_drift(request: DriftCheckRequest) -> DriftCheckResponse:
     except Exception as e:
         logger.error(f"Drift check failed: {e}")
         raise HTTPException(status_code=400, detail=f"Drift check failed: {e}") from e
+
+
+@app.get("/model-info", response_model=ModelInfoResponse)
+def model_info(req: Request) -> ModelInfoResponse:
+    """Return model metadata including training date, features, and performance metrics."""
+    metadata = getattr(req.app.state, "model_metadata", {})
+    if not metadata:
+        logger.debug("No model metadata available")
+        return ModelInfoResponse()
+    return ModelInfoResponse(
+        trained_at=metadata.get("trained_at"),
+        training_samples=metadata.get("training_samples"),
+        features=metadata.get("features"),
+        model_type=metadata.get("model_type"),
+        metrics=metadata.get("metrics"),
+        feature_importance=metadata.get("feature_importance"),
+    )
 
 
 @app.get("/metrics")

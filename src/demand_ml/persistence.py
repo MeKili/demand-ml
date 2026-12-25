@@ -40,6 +40,23 @@ def load_feature_bounds(filepath: str | Path) -> dict[str, tuple[float, float]]:
     return {k: tuple(v) for k, v in raw.items()}
 
 
+def save_model_metadata(metadata: dict[str, Any], filepath: str | Path) -> None:
+    """Serialize model metadata (training date, feature names, etc.) to JSON."""
+    path = Path(filepath)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(metadata, f, indent=2, default=str)
+
+
+def load_model_metadata(filepath: str | Path) -> dict[str, Any]:
+    """Deserialize model metadata from JSON file."""
+    path = Path(filepath)
+    if not path.exists():
+        return {}
+    with open(path) as f:
+        return dict(json.load(f))
+
+
 def predict(
     model: Any | str | Path, features: pd.DataFrame, *, use_feature_subset: bool = True
 ) -> pd.Series:

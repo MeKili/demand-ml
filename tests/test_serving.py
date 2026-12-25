@@ -17,6 +17,7 @@ from demand_ml.serving import (
     feature_importance,
     health,
     metrics,
+    model_info,
     predict_batch,
     predict_demand,
 )
@@ -606,3 +607,57 @@ def test_explain_invalid_features() -> None:
         request_payload = {"features": [15.5, 60.0]}
         response = client.post("/explain", json=request_payload)
         assert response.status_code == 422
+
+
+def test_model_info_with_metadata() -> None:
+    """Test /model-info endpoint returns model metadata."""
+    metadata = {
+        "trained_at": "2026-12-25T10:00:00",
+        "training_samples": 100,
+        "features": FEATURE_COLUMNS,
+        "model_type": "HistGradientBoostingRegressor",
+        "metrics": {"mae_holdout": 10.5, "rmse_holdout": 15.2},
+        "feature_importance": {"temp": 0.4, "hour": 0.3},
+    }
+
+    @asynccontextmanager
+    async def test_lifespan(app: FastAPI) -> Any:  # type: ignore
+        app.state.model = None
+        app.state.model_metadata = metadata
+        yield
+
+    app = FastAPI(lifespan=test_lifespan)
+    app.get("/model-info")(model_info)
+
+    with TestClient(app) as client:
+        response = client.get("/model-info")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["trained_at"] == "2026-12-25T10:00:00"
+        assert data["training_samples"] == 100
+        assert data["features"] == FEATURE_COLUMNS
+        assert data["model_type"] == "HistGradientBoostingRegressor"
+        assert data["metrics"]["mae_holdout"] == 10.5
+        assert data["feature_importance"]["temp"] == 0.4
+
+
+def test_model_info_without_metadata() -> None:
+    """Test /model-info endpoint returns empty response when no metadata available."""
+
+    @asynccontextmanager
+    async def test_lifespan(app: FastAPI) -> Any:  # type: ignore
+        app.state.model = None
+        app.state.model_metadata = {}
+        yield
+
+    app = FastAPI(lifespan=test_lifespan)
+    app.get("/model-info")(model_info)
+
+    with TestClient(app) as client:
+        response = client.get("/model-info")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["trained_at"] is None
+        assert data["training_samples"] is None
+        assert data["features"] is None
+        assert data["model_type"] is None

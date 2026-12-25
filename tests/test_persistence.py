@@ -9,9 +9,11 @@ from demand_ml.model import train_model
 from demand_ml.persistence import (
     load_feature_bounds,
     load_model,
+    load_model_metadata,
     predict,
     save_feature_bounds,
     save_model,
+    save_model_metadata,
 )
 
 
@@ -121,3 +123,48 @@ def test_save_feature_bounds_creates_directories() -> None:
 
         loaded = load_feature_bounds(fpath)
         assert loaded == bounds
+
+
+def test_save_and_load_model_metadata() -> None:
+    metadata = {
+        "trained_at": "2026-12-25T10:00:00",
+        "training_samples": 100,
+        "features": FEATURE_COLUMNS,
+        "model_type": "HistGradientBoostingRegressor",
+        "metrics": {"mae_holdout": 10.5, "rmse_holdout": 15.2},
+        "feature_importance": {"temp": 0.4, "hour": 0.3},
+    }
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        fpath = Path(tmpdir) / "metadata.json"
+        save_model_metadata(metadata, fpath)
+        assert fpath.exists()
+
+        loaded = load_model_metadata(fpath)
+        assert loaded["trained_at"] == metadata["trained_at"]
+        assert loaded["training_samples"] == metadata["training_samples"]
+        assert loaded["features"] == metadata["features"]
+        assert loaded["model_type"] == metadata["model_type"]
+
+
+def test_save_model_metadata_creates_directories() -> None:
+    metadata = {
+        "trained_at": "2026-12-25T10:00:00",
+        "training_samples": 50,
+        "features": FEATURE_COLUMNS,
+    }
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        fpath = Path(tmpdir) / "nested" / "dirs" / "metadata.json"
+        save_model_metadata(metadata, fpath)
+        assert fpath.exists()
+
+        loaded = load_model_metadata(fpath)
+        assert loaded["training_samples"] == 50
+
+
+def test_load_model_metadata_nonexistent_file() -> None:
+    with tempfile.TemporaryDirectory() as tmpdir:
+        fpath = Path(tmpdir) / "nonexistent.json"
+        loaded = load_model_metadata(fpath)
+        assert loaded == {}
