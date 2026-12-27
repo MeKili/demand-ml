@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import time
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -52,6 +53,10 @@ def _validate_features_batch(
         if len(features) != len(FEATURE_COLUMNS):
             raise ValueError(f"Expected {len(FEATURE_COLUMNS)} features, got {len(features)}")
         for col, value in zip(FEATURE_COLUMNS, features, strict=True):
+            if math.isnan(value):
+                raise ValueError(f"Feature '{col}' contains NaN value")
+            if math.isinf(value):
+                raise ValueError(f"Feature '{col}' contains infinity value")
             min_val, max_val = FEATURE_BOUNDS[col]
             if not (min_val <= value <= max_val):
                 raise ValueError(

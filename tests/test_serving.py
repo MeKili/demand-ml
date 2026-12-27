@@ -661,3 +661,61 @@ def test_model_info_without_metadata() -> None:
         assert data["training_samples"] is None
         assert data["features"] is None
         assert data["model_type"] is None
+
+
+def test_predict_with_nan_feature() -> None:
+    """Test prediction validation rejects NaN values."""
+    import pytest
+    from pydantic import ValidationError
+
+    from demand_ml.serving import PredictRequest
+
+    with_nan = {"features": [float("nan"), 60.0, 10.0, 9, 3, 8, 1]}
+    with pytest.raises(ValidationError, match="NaN"):
+        PredictRequest(**with_nan)
+
+
+def test_predict_with_infinity_feature() -> None:
+    """Test prediction validation rejects infinity values."""
+    import pytest
+    from pydantic import ValidationError
+
+    from demand_ml.serving import PredictRequest
+
+    with_inf = {"features": [float("inf"), 60.0, 10.0, 9, 3, 8, 1]}
+    with pytest.raises(ValidationError, match="infinity"):
+        PredictRequest(**with_inf)
+
+
+def test_predict_batch_with_nan_feature() -> None:
+    """Test batch prediction validation rejects NaN values."""
+    import pytest
+    from pydantic import ValidationError
+
+    from demand_ml.serving import BatchPredictRequest
+
+    with_nan = {
+        "features_list": [
+            [15.5, 60.0, 10.0, 9, 3, 8, 1],
+            [float("nan"), 65.0, 11.0, 10, 4, 9, 0],
+        ]
+    }
+    with pytest.raises(ValidationError, match="NaN"):
+        BatchPredictRequest(**with_nan)
+
+
+def test_predict_batch_with_infinity_feature() -> None:
+    """Test batch prediction validation rejects infinity values."""
+    import pytest
+    from pydantic import ValidationError
+
+    from demand_ml.serving import BatchPredictRequest
+
+    with_inf = {
+        "features_list": [
+            [15.5, 60.0, 10.0, 9, 3, 8, 1],
+            [16.0, float("-inf"), 11.0, 10, 4, 9, 0],
+        ]
+    }
+    with pytest.raises(ValidationError, match="infinity"):
+        BatchPredictRequest(**with_inf)
