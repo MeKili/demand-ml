@@ -1,7 +1,7 @@
 # demand-ml — task shortcuts.
 # Windows note: if you don't have `make`, run the command under each target directly.
 
-.PHONY: install lint fmt typecheck test check train serve
+.PHONY: install lint fmt typecheck test check train serve loadtest
 
 install:        ## Install deps (incl. dev) into the uv-managed venv
 	uv sync
@@ -25,3 +25,6 @@ train:          ## Train the baseline model on real UCI data
 
 serve:          ## Start the FastAPI server (dev mode with auto-reload)
 	uv run uvicorn demand_ml.serving:app --reload
+
+loadtest:       ## Run load tests (interactive web UI on http://localhost:8089)
+	uv run locust -f loadtest.py
