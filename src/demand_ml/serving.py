@@ -20,6 +20,7 @@ from demand_ml.metrics import (
     ACTIVE_MODELS,
     MODEL_DRIFT_ALERTS,
     PREDICTION_ERRORS,
+    PREDICTION_VALUES,
     REQUEST_COUNT,
     REQUEST_LATENCY,
 )
@@ -265,6 +266,7 @@ def predict_demand(request: PredictRequest, req: Request) -> PredictResponse:
         features_df = pd.DataFrame([request.features], columns=FEATURE_COLUMNS)
         pred = predict(model, features_df, use_feature_subset=False)
         result = float(pred.iloc[0])
+        PREDICTION_VALUES.observe(result)
         logger.info(f"Prediction completed: demand={result:.2f}")
         return PredictResponse(predicted_demand=result)
     except FileNotFoundError as e:
@@ -287,6 +289,8 @@ def predict_batch(request: BatchPredictRequest, req: Request) -> BatchPredictRes
     try:
         features_df = pd.DataFrame(request.features_list, columns=FEATURE_COLUMNS)
         preds = predict(model, features_df, use_feature_subset=False)
+        for pred_val in preds:
+            PREDICTION_VALUES.observe(float(pred_val))
         logger.info(f"Batch prediction completed: {len(preds)} samples")
         return BatchPredictResponse(predictions=preds.tolist())
     except FileNotFoundError as e:

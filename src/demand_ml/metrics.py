@@ -38,3 +38,10 @@ ACTIVE_MODELS = Gauge(
     "Number of active model versions in service",
 )
 """Gauge: Count of active models."""
+
+PREDICTION_VALUES = Histogram(
+    "demand_ml_prediction_values",
+    "Distribution of predicted demand values",
+    buckets=(0, 10, 25, 50, 75, 100, 150, 200, 300, 500),
+)
+"""Histogram: Distribution of predicted bike-share demand values."""

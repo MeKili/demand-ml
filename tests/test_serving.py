@@ -719,3 +719,37 @@ def test_predict_batch_with_infinity_feature() -> None:
     }
     with pytest.raises(ValidationError, match="infinity"):
         BatchPredictRequest(**with_inf)
+
+
+def test_predict_records_prediction_values() -> None:
+    """Test /predict endpoint records prediction values without errors."""
+    df = make_synthetic_demand(n_rows=100, seed=42)
+    featured = add_calendar_features(df)
+    features = featured[FEATURE_COLUMNS]
+    target = featured["count"]
+
+    model = HistGradientBoostingRegressor(random_state=42)
+    model.fit(features, target)
+
+    @asynccontextmanager
+    async def test_lifespan(app: FastAPI) -> Any:  # type: ignore
+        app.state.model = model
+        yield
+
+    app = FastAPI(lifespan=test_lifespan)
+    app.post("/predict")(predict_demand)
+    app.get("/metrics")(metrics)
+
+    with TestClient(app) as client:
+        # Make prediction
+        request_payload = {"features": [15.5, 60.0, 10.0, 9, 3, 8, 1]}
+        response = client.post("/predict", json=request_payload)
+        assert response.status_code == 200
+        pred_value = response.json()["predicted_demand"]
+        assert isinstance(pred_value, float)
+
+        # Verify metrics endpoint includes prediction_values metric
+        metrics_response = client.get("/metrics")
+        assert metrics_response.status_code == 200
+        metrics_text = metrics_response.text
+        assert "demand_ml_prediction_values" in metrics_text

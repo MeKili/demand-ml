@@ -6,6 +6,7 @@ from demand_ml.metrics import (
     ACTIVE_MODELS,
     MODEL_DRIFT_ALERTS,
     PREDICTION_ERRORS,
+    PREDICTION_VALUES,
     REQUEST_COUNT,
     REQUEST_LATENCY,
 )
@@ -39,3 +40,9 @@ def test_active_models_gauge_exists() -> None:
     """Verify ACTIVE_MODELS gauge is initialized."""
     assert ACTIVE_MODELS is not None
     assert ACTIVE_MODELS._name == "demand_ml_active_models"
+
+
+def test_prediction_values_histogram_exists() -> None:
+    """Verify PREDICTION_VALUES histogram is initialized."""
+    assert PREDICTION_VALUES is not None
+    assert PREDICTION_VALUES._name == "demand_ml_prediction_values"
